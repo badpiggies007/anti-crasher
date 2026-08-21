@@ -1,5 +1,8 @@
 package dev.anticrasher.client;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+
 import java.time.Instant;
 
 /**
@@ -24,6 +27,16 @@ public final class PacketIncident {
 	public Double x;
 	public Double y;
 	public Double z;
+	// Set only when the resolved entity is a player.
+	public String playerName;
+
+	// Best-effort JSON rendering of NBT/strings recovered from the raw bytes; see
+	// PacketJsonGuesser. Only used as a fallback when no dissector below applies.
+	public JsonElement decodedJson;
+
+	// Precise, field-labeled walk of the packet's actual wire layout; see e.g.
+	// SetEquipmentDissector. Only populated for packet types we know how to parse structurally.
+	public JsonArray decodedPacket;
 
 	public boolean hasEntity() {
 		return entityId != null;

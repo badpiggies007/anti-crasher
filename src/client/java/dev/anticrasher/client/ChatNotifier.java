@@ -23,7 +23,9 @@ public final class ChatNotifier {
 
 		if (incident.hasEntity()) {
 			message.append(" (entity #").append(incident.entityId);
-			if (incident.entityType != null) {
+			if (incident.playerName != null) {
+				message.append(" held by ").append(incident.playerName);
+			} else if (incident.entityType != null) {
 				message.append(" \"").append(incident.entityType).append('"');
 			}
 			if (incident.entityLoaded && incident.hasPosition()) {

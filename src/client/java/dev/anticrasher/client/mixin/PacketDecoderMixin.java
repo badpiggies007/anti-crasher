@@ -8,6 +8,8 @@ import dev.anticrasher.client.ChatNotifier;
 import dev.anticrasher.client.EntityLookup;
 import dev.anticrasher.client.PacketDumper;
 import dev.anticrasher.client.PacketIncident;
+import dev.anticrasher.client.PacketJsonGuesser;
+import dev.anticrasher.client.dissect.PacketDissectors;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import net.minecraft.client.Minecraft;
@@ -96,6 +98,13 @@ public abstract class PacketDecoderMixin {
 			// immediately so the network thread isn't blocked waiting on it.
 			Minecraft.getInstance().execute(() -> {
 				EntityLookup.tryResolve(incident, raw);
+
+				var level = Minecraft.getInstance().level;
+				incident.decodedPacket = PacketDissectors.tryDissect(incident.packetType, raw, level != null ? level.registryAccess() : null);
+				if (incident.decodedPacket == null || incident.decodedPacket.isEmpty()) {
+					incident.decodedJson = PacketJsonGuesser.tryGuess(raw, EntityLookup.prefixLength(raw, incident.packetType));
+				}
+
 				Path dumpPath = PacketDumper.dump(incident);
 				ChatNotifier.notify(incident, dumpPath);
 			});

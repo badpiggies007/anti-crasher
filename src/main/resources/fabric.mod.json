@@ -3,7 +3,7 @@
 	"id": "anticrasher",
 	"version": "${version}",
 	"name": "Anti Crasher",
-	"description": "Catches malformed packets (invalid item data components etc.) that would otherwise disconnect the client, drops just the offending packet, and logs/dumps details for debugging.",
+	"description": "Catches malformed packets that would otherwise disconnect the client, drops the offending packet, and logs/dumps details for debugging.",
 	"authors": [
 		"badpiggies007"
 	],

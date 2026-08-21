@@ -2,6 +2,7 @@ package dev.anticrasher.client;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -49,6 +50,9 @@ public final class PacketDumper {
 				if (incident.entityType != null) {
 					entity.addProperty("type", incident.entityType);
 				}
+				if (incident.playerName != null) {
+					entity.addProperty("playerName", incident.playerName);
+				}
 				if (incident.hasPosition()) {
 					entity.addProperty("x", incident.x);
 					entity.addProperty("y", incident.y);
@@ -66,6 +70,19 @@ public final class PacketDumper {
 			if (rootCause != null) {
 				// The actually-useful line.
 				root.addProperty("rootCauseMessage", rootCause);
+			}
+
+			if (incident.decodedPacket != null && !incident.decodedPacket.isEmpty()) {
+				// Precise field-by-field walk of the packet's real wire layout — see
+				// e.g. SetEquipmentDissector. Only present for packet types we know how
+				// to parse structurally; takes priority over decodedJson below.
+				root.add("decodedPacket", incident.decodedPacket);
+			} else if (incident.decodedJson != null && !(incident.decodedJson instanceof JsonNull)) {
+				// Best-effort: NBT and/or length-prefixed strings recovered independently of
+				// the failed typed decode — see PacketJsonGuesser. Not guaranteed to be the
+				// exact/complete packet payload, just whatever plausible values we could find
+				// in the raw bytes.
+				root.add("decodedJson", incident.decodedJson);
 			}
 
 			root.add("exceptionChain", exceptionChain(incident.exception));

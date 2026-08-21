@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.VarInt;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -51,14 +52,9 @@ public final class EntityLookup {
 		return matcher.find() ? matcher.group(1) : "unknown";
 	}
 
-	/** Populates {@code incident}'s entity fields in place if resolution succeeds. */
+	/** Populates {@code incident}'s entity (and, if it's a player, name) fields in place if resolution succeeds. */
 	public static void tryResolve(PacketIncident incident, byte[] rawPacketBytes) {
-		String type = incident.packetType;
-		if (type == null) {
-			return;
-		}
-		String suffix = type.contains("/") ? type.substring(type.indexOf('/') + 1) : type;
-		if (!ENTITY_ID_FIRST.contains(suffix)) {
+		if (!hasLeadingEntityId(incident.packetType)) {
 			return;
 		}
 
@@ -85,6 +81,39 @@ public final class EntityLookup {
 		incident.x = entity.getX();
 		incident.y = entity.getY();
 		incident.z = entity.getZ();
+		if (entity instanceof Player player) {
+			incident.playerName = player.getGameProfile().name();
+		}
+	}
+
+	/**
+	 * Byte offset in the raw packet snapshot right after the fields we know how to parse
+	 * (packet id, plus the entity id when {@code packetType} is one we recognize) — a
+	 * reasonable place to start scanning for embedded NBT, since we can't know the layout
+	 * of arbitrary packet types beyond that.
+	 */
+	public static int prefixLength(byte[] rawPacketBytes, String packetType) {
+		if (rawPacketBytes == null || rawPacketBytes.length == 0) {
+			return 0;
+		}
+		try {
+			ByteBuf replay = Unpooled.wrappedBuffer(rawPacketBytes);
+			VarInt.read(replay); // packet id
+			if (hasLeadingEntityId(packetType)) {
+				VarInt.read(replay); // entity id
+			}
+			return replay.readerIndex();
+		} catch (Exception e) {
+			return 0;
+		}
+	}
+
+	private static boolean hasLeadingEntityId(String packetType) {
+		if (packetType == null) {
+			return false;
+		}
+		String suffix = packetType.contains("/") ? packetType.substring(packetType.indexOf('/') + 1) : packetType;
+		return ENTITY_ID_FIRST.contains(suffix);
 	}
 
 	private static Integer readEntityId(byte[] rawPacketBytes) {
