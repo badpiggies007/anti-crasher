@@ -37,12 +37,18 @@ public final class EntityLookup {
 	private EntityLookup() {
 	}
 
+	/**
+	 * Only vanilla's own {@code IdDispatchCodec} wrapping ("Failed to decode packet '...'")
+	 * matches; anything else (e.g. an unrelated exception thrown incidentally while we were
+	 * handling the first one) isn't a packet type at all, so don't misreport it as one — the
+	 * full message is preserved separately in the exception chain regardless.
+	 */
 	public static String packetTypeFromMessage(String exceptionMessage) {
 		if (exceptionMessage == null) {
 			return "unknown";
 		}
 		Matcher matcher = PACKET_TYPE.matcher(exceptionMessage);
-		return matcher.find() ? matcher.group(1) : exceptionMessage;
+		return matcher.find() ? matcher.group(1) : "unknown";
 	}
 
 	/** Populates {@code incident}'s entity fields in place if resolution succeeds. */
@@ -66,13 +72,14 @@ public final class EntityLookup {
 			return;
 		}
 		Entity entity = client.level.getEntity(entityId);
+		incident.entityId = entityId;
 		if (entity == null) {
 			// Entity not tracked client-side (e.g. this was the packet that would have spawned it).
-			incident.entityId = entityId;
+			incident.entityLoaded = false;
 			return;
 		}
 
-		incident.entityId = entityId;
+		incident.entityLoaded = true;
 		var key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
 		incident.entityType = key != null ? key.toString() : entity.getType().toString();
 		incident.x = entity.getX();

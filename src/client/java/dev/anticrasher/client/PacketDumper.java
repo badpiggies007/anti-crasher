@@ -45,6 +45,7 @@ public final class PacketDumper {
 			if (incident.hasEntity()) {
 				JsonObject entity = new JsonObject();
 				entity.addProperty("id", incident.entityId);
+				entity.addProperty("loaded", incident.entityLoaded);
 				if (incident.entityType != null) {
 					entity.addProperty("type", incident.entityType);
 				}
@@ -61,6 +62,12 @@ public final class PacketDumper {
 				root.addProperty("rawByteCount", incident.rawBytes.length);
 			}
 
+			String rootCause = deepestMessage(incident.exception);
+			if (rootCause != null) {
+				// The actually-useful line.
+				root.addProperty("rootCauseMessage", rootCause);
+			}
+
 			root.add("exceptionChain", exceptionChain(incident.exception));
 
 			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
@@ -72,6 +79,19 @@ public final class PacketDumper {
 			AntiCrasherClient.LOGGER.error("Failed to write packet incident dump", e);
 			return null;
 		}
+	}
+
+	private static String deepestMessage(Throwable throwable) {
+		if (throwable == null) {
+			return null;
+		}
+		Throwable current = throwable;
+		int depth = 0;
+		while (current.getCause() != null && depth < 16) {
+			current = current.getCause();
+			depth++;
+		}
+		return current.getMessage();
 	}
 
 	private static JsonArray exceptionChain(Throwable throwable) {

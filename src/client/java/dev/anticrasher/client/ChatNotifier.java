@@ -26,7 +26,7 @@ public final class ChatNotifier {
 			if (incident.entityType != null) {
 				message.append(" \"").append(incident.entityType).append('"');
 			}
-			if (incident.hasPosition()) {
+			if (incident.entityLoaded && incident.hasPosition()) {
 				message.append(String.format(Locale.ROOT, " at %.1f, %.1f, %.1f", incident.x, incident.y, incident.z));
 			} else {
 				message.append(" not currently loaded");

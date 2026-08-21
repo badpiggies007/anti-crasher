@@ -2,12 +2,15 @@ package dev.anticrasher.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.anticrasher.client.AntiCrasherClient;
 import dev.anticrasher.client.ChatNotifier;
 import dev.anticrasher.client.EntityLookup;
 import dev.anticrasher.client.PacketDumper;
 import dev.anticrasher.client.PacketIncident;
 import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandlerContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketDecoder;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.SkipPacketDecoderException;
@@ -36,6 +39,12 @@ import java.nio.file.Path;
  * for a plain component/NBT decode failure — this mixin captures the failure for our own
  * dump/chat-log purposes and then re-throws it as {@link SkipPacketDecoderException} so the
  * existing vanilla machinery takes it from there.
+ * <p>
+ * This handler runs on the Netty IO thread, not the client's main/render thread. Anything that
+ * touches {@code ClientLevel}/entity state or chat (which bakes font glyph textures, hitting
+ * {@code RenderSystem.assertOnRenderThread()}) has to be deferred via {@link Minecraft#execute}
+ * — doing it inline throws a fresh, unrelated exception that is <em>not</em> a
+ * {@link SkipPacketException}, which defeats the whole point by disconnecting us anyway.
  */
 @Mixin(PacketDecoder.class)
 public abstract class PacketDecoderMixin {
@@ -47,7 +56,8 @@ public abstract class PacketDecoderMixin {
 			method = "decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/network/codec/StreamCodec;decode(Ljava/lang/Object;)Ljava/lang/Object;")
 	)
-	private Object anticrasher$guardDecode(StreamCodec<Object, Object> codec, Object rawInput, Operation<Object> original) {
+	private Object anticrasher$guardDecode(StreamCodec<Object, Object> codec, Object rawInput, Operation<Object> original,
+			@Local(argsOnly = true) ChannelHandlerContext ctx) {
 		// Only clientbound traffic is in scope — this is about surviving bad data from a
 		// remote server, not about masking bugs in the client's own outgoing packets or
 		// the integrated singleplayer server.
@@ -75,11 +85,20 @@ public abstract class PacketDecoderMixin {
 			incident.packetType = EntityLookup.packetTypeFromMessage(e.getMessage());
 			incident.rawBytes = raw;
 			incident.exception = e;
-			EntityLookup.tryResolve(incident, raw);
+			if (ctx.channel().remoteAddress() != null) {
+				incident.serverAddress = ctx.channel().remoteAddress().toString();
+			}
 
 			AntiCrasherClient.LOGGER.warn("Dropping invalid packet '{}'", incident.packetType, e);
-			Path dumpPath = PacketDumper.dump(incident);
-			ChatNotifier.notify(incident, dumpPath);
+
+			// Entity/level lookup, the dump file, and the chat message all need the main
+			// thread (see class javadoc) — schedule them and let the throw below proceed
+			// immediately so the network thread isn't blocked waiting on it.
+			Minecraft.getInstance().execute(() -> {
+				EntityLookup.tryResolve(incident, raw);
+				Path dumpPath = PacketDumper.dump(incident);
+				ChatNotifier.notify(incident, dumpPath);
+			});
 
 			throw new SkipPacketDecoderException(e);
 		}
