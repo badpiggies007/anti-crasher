@@ -60,10 +60,12 @@ public final class PacketJsonGuesser {
 		JsonArray findings = new JsonArray();
 		int offset = Math.max(0, fromOffset);
 		while (offset < raw.length) {
-			CompoundTag nbt = tryReadNbt(raw, offset);
+			NbtFind nbt = tryReadNbt(raw, offset);
 			if (nbt != null) {
-				findings.add(finding(offset, "nbt", NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, nbt)));
-				offset++;
+				findings.add(finding(offset, "nbt", NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, nbt.tag)));
+				// Skip past the bytes just consumed by that NBT read instead of rescanning
+				// byte-by-byte through data we already have
+				offset += Math.max(1, nbt.consumedBytes);
 				continue;
 			}
 
@@ -97,12 +99,22 @@ public final class PacketJsonGuesser {
 		return entry;
 	}
 
-	private static CompoundTag tryReadNbt(byte[] raw, int offset) {
+	private static final class NbtFind {
+		final CompoundTag tag;
+		final int consumedBytes;
+
+		NbtFind(CompoundTag tag, int consumedBytes) {
+			this.tag = tag;
+			this.consumedBytes = consumedBytes;
+		}
+	}
+
+	private static NbtFind tryReadNbt(byte[] raw, int offset) {
 		try {
 			ByteBuf slice = Unpooled.wrappedBuffer(raw, offset, raw.length - offset);
 			Tag tag = FriendlyByteBuf.readNbt(slice, NbtAccounter.unlimitedHeap());
 			if (tag instanceof CompoundTag compound && !compound.isEmpty()) {
-				return compound;
+				return new NbtFind(compound, slice.readerIndex());
 			}
 		} catch (Exception ignored) {
 			// Not NBT at this offset (or not valid NBT at all) — try the next one.
