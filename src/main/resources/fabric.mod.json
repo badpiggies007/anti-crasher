@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "anticrasher",
+	"version": "${version}",
+	"name": "Anti Crasher",
+	"description": "Catches malformed packets (invalid item data components etc.) that would otherwise disconnect the client, drops just the offending packet, and logs/dumps details for debugging.",
+	"authors": [
+		"badpiggies007"
+	],
+	"license": "CC0-1.0",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.anticrasher.client.AntiCrasherClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "anticrasher.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": ">=26.1 <=26.3-",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

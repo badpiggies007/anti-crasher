@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "dev.anticrasher.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"PacketDecoderMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

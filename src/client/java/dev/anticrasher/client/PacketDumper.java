@@ -1,0 +1,91 @@
+package dev.anticrasher.client;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
+
+/** Writes a {@link PacketIncident} to {@code <gameDir>/debug/packets/<timestamp>.json}. */
+public final class PacketDumper {
+	private static final DateTimeFormatter FILE_TIMESTAMP =
+			DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss-SSS").withZone(ZoneId.systemDefault());
+
+	private static final Path DUMP_DIR = FabricLoader.getInstance().getGameDir().resolve("debug").resolve("packets");
+
+	private PacketDumper() {
+	}
+
+	/** Writes the dump and returns the path it was written to. */
+	public static Path dump(PacketIncident incident) {
+		try {
+			Files.createDirectories(DUMP_DIR);
+			String fileName = FILE_TIMESTAMP.format(incident.timestamp) + ".json";
+			Path path = DUMP_DIR.resolve(fileName);
+
+			JsonObject root = new JsonObject();
+			root.addProperty("timestamp", incident.timestamp.toString());
+			root.addProperty("packetType", incident.packetType);
+			root.addProperty("flow", incident.flow);
+			if (incident.serverAddress != null) {
+				root.addProperty("serverAddress", incident.serverAddress);
+			}
+			if (incident.serverBrand != null) {
+				root.addProperty("serverBrand", incident.serverBrand);
+			}
+
+			if (incident.hasEntity()) {
+				JsonObject entity = new JsonObject();
+				entity.addProperty("id", incident.entityId);
+				if (incident.entityType != null) {
+					entity.addProperty("type", incident.entityType);
+				}
+				if (incident.hasPosition()) {
+					entity.addProperty("x", incident.x);
+					entity.addProperty("y", incident.y);
+					entity.addProperty("z", incident.z);
+				}
+				root.add("entity", entity);
+			}
+
+			if (incident.rawBytes != null) {
+				root.addProperty("rawBytesHex", HexFormat.of().formatHex(incident.rawBytes));
+				root.addProperty("rawByteCount", incident.rawBytes.length);
+			}
+
+			root.add("exceptionChain", exceptionChain(incident.exception));
+
+			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+				new GsonBuilder().setPrettyPrinting().create().toJson(root, writer);
+			}
+
+			return path;
+		} catch (IOException e) {
+			AntiCrasherClient.LOGGER.error("Failed to write packet incident dump", e);
+			return null;
+		}
+	}
+
+	private static JsonArray exceptionChain(Throwable throwable) {
+		JsonArray chain = new JsonArray();
+		Throwable current = throwable;
+		int depth = 0;
+		while (current != null && depth < 16) {
+			JsonObject entry = new JsonObject();
+			entry.addProperty("class", current.getClass().getName());
+			entry.addProperty("message", current.getMessage());
+			chain.add(entry);
+			current = current.getCause();
+			depth++;
+		}
+		return chain;
+	}
+}
