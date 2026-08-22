@@ -104,17 +104,40 @@ public final class ItemStackDissector {
 			}
 
 			DataComponentType<?> type = safeById(componentTypes, typeId);
+			String typeName = DissectorSupport.registryName(componentTypes, typeId);
 			JsonObject typeField = DissectorSupport.field(buf, typeStart, prefix + ".type", new JsonPrimitive(typeId));
-			DissectorSupport.addRegistryName(typeField, componentTypes, typeId);
+			if (typeName != null) {
+				typeField.addProperty("name", typeName);
+			}
 			fields.add(typeField);
 
 			int valueStart = buf.readerIndex();
-			DissectorSupport.ValueResult value = DissectorSupport.tryDecodeValue(buf, type != null ? type.streamCodec() : null);
-			if (value == null) {
+			DissectorSupport.ValueResult real = DissectorSupport.tryRealCodecOnly(buf, type != null ? type.streamCodec() : null);
+			if (real != null) {
+				fields.add(DissectorSupport.valueField(buf, valueStart, prefix + ".value", real));
+				continue;
+			}
+
+			// For component types known to be composite (more fields than a single NBT tag or string — see ComponentValueDissectors), replay the exact field layout instead of guessing;
+            // this is what recovers e.g. written_book_content's title/author/generation/pages/resolved instead of stopping after the first recognizable fragment.
+			ComponentValueDissector dedicated = ComponentValueDissectors.lookup(typeName);
+			if (dedicated != null) {
+				if (!dedicated.dissect(buf, fields, prefix + ".value")) {
+					return false;
+				}
+				continue;
+			}
+
+			DissectorSupport.ValueResult guess = DissectorSupport.tryHeuristicGuess(buf);
+			if (guess == null) {
 				fields.add(DissectorSupport.unparseableField(buf, valueStart, prefix + ".value"));
 				return false;
 			}
-			fields.add(DissectorSupport.valueField(buf, valueStart, prefix + ".value", value));
+			fields.add(DissectorSupport.valueField(buf, valueStart, prefix + ".value", guess));
+			if (!"decoded".equals(guess.kind)) {
+				// No dedicated dissector for this component type, Stop here instead of guessing further.
+				return false;
+			}
 		}
 
 		for (int i = 0; i < removedCount; i++) {

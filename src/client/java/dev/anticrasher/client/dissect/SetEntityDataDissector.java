@@ -21,11 +21,7 @@ import java.util.Map;
 
 /**
  * Replays {@code ClientboundSetEntityDataPacket}'s real wire layout: an entity id, then a run of
- * [index byte][serializer id VarInt][value] entries terminated by an index byte of 255. This is
- * the packet type behind the very first crash this mod was built for — an item frame's contained
- * item is synced this way, and any {@code EntityDataSerializer} whose value contains an item
- * (or, for the {@code COMPONENT}/{@code OPTIONAL_COMPONENT} serializers, malformed text) can hit
- * the same class of bug set_equipment does.
+ * [index byte][serializer id VarInt][value] entries terminated by an index byte of 255.
  */
 public final class SetEntityDataDissector {
 	private static final int MAX_ENTRIES = 1024;
@@ -93,8 +89,7 @@ public final class SetEntityDataDissector {
 		int valueStart = buf.readerIndex();
 
 		if (serializer == null) {
-			// Unknown serializer id — no codec to even try, and no safe way to know the
-			// value's length, so we can't parse anything after this point either.
+			// Unknown serializer id, no codec to even try, and no safe way to know the value's length, so we can't parse anything after this point either.
 			fields.add(DissectorSupport.unparseableField(buf, valueStart, fieldName));
 			return false;
 		}
@@ -106,18 +101,17 @@ public final class SetEntityDataDissector {
 		}
 
 		if (serializer == EntityDataSerializers.ITEM_STACK) {
-			// Deliberately skip the generic NBT/string heuristic here: an ItemStack's own
-			// multi-field layout (count, item id, component patch...) makes it easy for a
-			// stray leading byte to misparse as a spuriously "valid" one-byte NBT tag, which
-			// desyncs every field read after it. Walk it structurally instead — the item's
-			// own DataComponentPatch is almost always the actual broken part anyway.
+			// Deliberately skip the generic NBT/string heuristic here. Walk it structurally instead
 			return ItemStackDissector.dissect(buf, fields, fieldName, items, componentTypes);
 		}
 
 		DissectorSupport.ValueResult guess = DissectorSupport.tryHeuristicGuess(buf);
 		if (guess != null) {
 			fields.add(DissectorSupport.valueField(buf, valueStart, fieldName, guess));
-			return true;
+			// Only a real codec success proves the exact byte span was consumed.
+			// A heuristic guess is just a best-effort fragment treating the next byte as entityData[i+1].index would desync every field after it.
+            // Stop instead of guessing further.
+			return false;
 		}
 
 		fields.add(DissectorSupport.unparseableField(buf, valueStart, fieldName));

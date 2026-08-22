@@ -23,18 +23,11 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Shared building blocks for the packet-type dissectors (see e.g. {@code ItemStackDissector},
- * {@code SetEquipmentDissector}). Each dissector replays one packet type's real wire layout, so
- * that most fields are labeled precisely (entity id, item id, component type, etc.) instead of
+ * Each dissector replays one packet type's real wire layout, so that most fields are labeled precisely (entity id, item id, component type, etc.) instead of
  * relying on {@code PacketJsonGuesser}'s blind offset-by-offset scan.
- * <p>
- * The one thing a dissector still can't just read normally is the value that's actually invalid
- * — that's the field whose real codec is throwing, which is the entire reason we're here. For
- * that spot, {@link #tryDecodeValue} first tries the value's real {@link StreamCodec} (accurate,
- * and succeeds for the vast majority of values — only the genuinely broken one fails), and only
- * falls back to a heuristic NBT-or-length-prefixed-string guess when that throws.
  */
 public final class DissectorSupport {
-	private static final int MIN_STRING_LENGTH = 1;
+	private static final int MIN_STRING_LENGTH = 2;
 	private static final int MAX_STRING_LENGTH = 256;
 
 	private DissectorSupport() {
@@ -88,22 +81,7 @@ public final class DissectorSupport {
 		}
 	}
 
-	/**
-	 * Tries the value's real codec first (accurate — succeeds unless this is the one broken
-	 * value), then falls back to a best-effort NBT-or-string guess, then gives up. Always
-	 * leaves {@code buf}'s reader index consistent with whichever branch actually consumed
-	 * bytes; returns null (reader index reset to the checkpoint) if nothing worked, meaning
-	 * the caller can't know how many bytes this value occupies and must stop.
-	 */
-	public static ValueResult tryDecodeValue(RegistryFriendlyByteBuf buf, StreamCodec<? super RegistryFriendlyByteBuf, ?> realCodec) {
-		ValueResult real = tryRealCodecOnly(buf, realCodec);
-		if (real != null) {
-			return real;
-		}
-		return tryHeuristicGuess(buf);
-	}
-
-	/** Just the "try the value's real codec" half of {@link #tryDecodeValue} — leaves the reader index at the checkpoint on failure. */
+	/** Tries the value's real codec — leaves the reader index at the checkpoint on failure. */
 	public static ValueResult tryRealCodecOnly(RegistryFriendlyByteBuf buf, StreamCodec<? super RegistryFriendlyByteBuf, ?> realCodec) {
 		if (realCodec == null) {
 			return null;
@@ -119,11 +97,9 @@ public final class DissectorSupport {
 	}
 
 	/**
-	 * Just the NBT-or-string heuristic half of {@link #tryDecodeValue}. Only safe to use for
-	 * values that are genuinely NBT-or-string shaped on the wire — for anything with its own
-	 * multi-field structure (like an {@code ItemStack}), a stray byte can easily misparse as a
-	 * spuriously "valid" one-byte NBT tag, desyncing every field read after it. Prefer a
-	 * dedicated structural dissector (e.g. {@code ItemStackDissector}) for those instead.
+	 * Best-effort NBT-or-string heuristic, used only once both the real codec and any dedicated
+	 * structural dissector have been ruled out. Only safe to use for values that are genuinely
+	 * NBT-or-string shaped on the wire.
 	 */
 	public static ValueResult tryHeuristicGuess(ByteBuf buf) {
 		int checkpoint = buf.readerIndex();
@@ -143,11 +119,26 @@ public final class DissectorSupport {
 		return null;
 	}
 
+	/**
+	 * Real component values that are actually NBT-wrapped on the wire (a {@code Component}, a
+	 * nested compound like {@code WrittenBookContent}'s pages, ...) always root at a compound or
+	 * list tag. A bare-primitive root (e.g. a lone {@code TAG_Double}) is essentially always a
+	 * stray byte from an unrelated field spuriously matching a valid one-byte NBT type id — every
+	 * numeric type id 1-6 is also a common plain byte value. Accepting it would silently consume
+	 * the wrong number of bytes and desync every field read afterward, so it's rejected here
+	 * rather than trusted just because {@code readNbt} didn't throw.
+	 */
 	private static JsonElement tryReadNbtValue(ByteBuf buf) {
+		int checkpoint = buf.readerIndex();
 		try {
 			Tag tag = FriendlyByteBuf.readNbt(buf, NbtAccounter.unlimitedHeap());
+			if (tag.getId() != Tag.TAG_COMPOUND && tag.getId() != Tag.TAG_LIST) {
+				buf.readerIndex(checkpoint);
+				return null;
+			}
 			return NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, tag);
 		} catch (Exception ignored) {
+			buf.readerIndex(checkpoint);
 			return null;
 		}
 	}
@@ -189,22 +180,27 @@ public final class DissectorSupport {
 	}
 
 	public static <T> void addRegistryName(JsonObject target, Registry<T> registry, int id) {
+		String name = registryName(registry, id);
+		if (name != null) {
+			target.addProperty("name", name);
+		}
+	}
+
+	public static <T> String registryName(Registry<T> registry, int id) {
 		if (registry == null) {
-			return;
+			return null;
 		}
 		T value;
 		try {
 			value = registry.byId(id);
 		} catch (Exception e) {
-			return;
+			return null;
 		}
 		if (value == null) {
-			return;
+			return null;
 		}
 		Identifier key = registry.getKey(value);
-		if (key != null) {
-			target.addProperty("name", key.toString());
-		}
+		return key != null ? key.toString() : null;
 	}
 
 	public static <T> Registry<T> lookup(net.minecraft.core.RegistryAccess registryAccess, net.minecraft.resources.ResourceKey<? extends Registry<? extends T>> key) {

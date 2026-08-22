@@ -16,8 +16,7 @@ import net.minecraft.world.item.Item;
  * Replays {@code ClientboundContainerSetContentPacket}'s real wire layout: container id
  * (VarInt), state id (VarInt), an item list (count VarInt + that many
  * {@link ItemStackDissector} fields), then one more {@link ItemStackDissector} field for the
- * cursor's carried item — a full chest/inventory contents sync, the "container contents" case
- * flagged as a known gap from the very start of this mod.
+ * cursor's carried item
  */
 public final class ContainerSetContentDissector {
 	private static final int MAX_ITEMS = 4096;

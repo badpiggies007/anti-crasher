@@ -58,7 +58,7 @@ public final class EntityLookup {
 			return;
 		}
 
-		Integer entityId = readEntityId(rawPacketBytes);
+		Integer entityId = readEntityId(rawPacketBytes, incident.packetType);
 		if (entityId == null) {
 			return;
 		}
@@ -100,7 +100,7 @@ public final class EntityLookup {
 			ByteBuf replay = Unpooled.wrappedBuffer(rawPacketBytes);
 			VarInt.read(replay); // packet id
 			if (hasLeadingEntityId(packetType)) {
-				VarInt.read(replay); // entity id
+				readEntityIdField(replay, packetType);
 			}
 			return replay.readerIndex();
 		} catch (Exception e) {
@@ -116,16 +116,25 @@ public final class EntityLookup {
 		return ENTITY_ID_FIRST.contains(suffix);
 	}
 
-	private static Integer readEntityId(byte[] rawPacketBytes) {
+	private static Integer readEntityId(byte[] rawPacketBytes, String packetType) {
 		if (rawPacketBytes == null || rawPacketBytes.length == 0) {
 			return null;
 		}
 		try {
 			ByteBuf replay = Unpooled.wrappedBuffer(rawPacketBytes);
 			VarInt.read(replay); // packet id, discarded — already encoded in the exception message
-			return VarInt.read(replay);
+			return readEntityIdField(replay, packetType);
 		} catch (Exception e) {
 			return null;
 		}
+	}
+
+	/** {@code ClientboundEntityEventPacket} reads/writes its entity id as a plain 4-byte int, not a VarInt like every other packet here. */
+	private static int readEntityIdField(ByteBuf buf, String packetType) {
+		String suffix = packetType != null && packetType.contains("/") ? packetType.substring(packetType.indexOf('/') + 1) : packetType;
+		if ("minecraft:entity_event".equals(suffix)) {
+			return buf.readInt();
+		}
+		return VarInt.read(buf);
 	}
 }

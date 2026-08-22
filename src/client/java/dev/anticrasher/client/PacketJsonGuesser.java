@@ -113,6 +113,10 @@ public final class PacketJsonGuesser {
 		try {
 			ByteBuf slice = Unpooled.wrappedBuffer(raw, offset, raw.length - offset);
 			Tag tag = FriendlyByteBuf.readNbt(slice, NbtAccounter.unlimitedHeap());
+			// Only compound tags are trusted as a real match: a bare-primitive root (e.g. a lone
+			// TAG_Double) is essentially always a stray byte spuriously matching a valid one-byte
+			// NBT type id, since 1-6 are also common plain byte values. Accepting one would
+			// consume the wrong number of bytes and desync the rest of the scan.
 			if (tag instanceof CompoundTag compound && !compound.isEmpty()) {
 				return new NbtFind(compound, slice.readerIndex());
 			}

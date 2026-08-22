@@ -34,8 +34,7 @@ public final class PacketIncident {
 	// PacketJsonGuesser. Only used as a fallback when no dissector below applies.
 	public JsonElement decodedJson;
 
-	// Precise, field-labeled walk of the packet's actual wire layout; see e.g.
-	// SetEquipmentDissector. Only populated for packet types we know how to parse structurally.
+	// Precise, field-labeled walk of the packet's actual wire layout.
 	public JsonArray decodedPacket;
 
 	public boolean hasEntity() {

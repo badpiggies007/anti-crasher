@@ -119,10 +119,19 @@ public final class PacketDumper {
 			JsonObject entry = new JsonObject();
 			entry.addProperty("class", current.getClass().getName());
 			entry.addProperty("message", current.getMessage());
+			entry.add("stackTrace", stackTrace(current));
 			chain.add(entry);
 			current = current.getCause();
 			depth++;
 		}
 		return chain;
+	}
+
+	private static JsonArray stackTrace(Throwable throwable) {
+		JsonArray frames = new JsonArray();
+		for (StackTraceElement element : throwable.getStackTrace()) {
+			frames.add("at " + element);
+		}
+		return frames;
 	}
 }
