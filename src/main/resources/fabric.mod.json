@@ -2,12 +2,13 @@
 	"schemaVersion": 1,
 	"id": "anticrasher",
 	"version": "${version}",
-	"name": "Anti Crasher",
+	"name": "Piggy's Anti-Crasher mod",
 	"description": "Catches malformed packets that would otherwise disconnect the client, drops the offending packet, and logs/dumps details for debugging.",
+	"icon": "assets/anticrasher/icon.png",
 	"authors": [
 		"badpiggies007"
 	],
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
