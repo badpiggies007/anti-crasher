@@ -10,6 +10,11 @@
 	],
 	"license": "MIT",
 	"environment": "client",
+	"contact": {
+		"homepage": "https://github.com/badpiggies007/anti-crasher",
+		"sources": "https://github.com/badpiggies007/anti-crasher",
+		"issues": "https://github.com/badpiggies007/anti-crasher/issues"
+	},
 	"entrypoints": {
 		"client": [
 			"dev.anticrasher.client.AntiCrasherClient"
