@@ -30,6 +30,7 @@ public final class EntityLookup {
 			"minecraft:move_entity_rot",
 			"minecraft:move_entity_pos_rot",
 			"minecraft:animate",
+			"minecraft:swing_animation", // 26.3+: arm swings moved here from "animate"
 			"minecraft:set_equipment",
 			"minecraft:entity_event",
 			"minecraft:set_entity_motion"

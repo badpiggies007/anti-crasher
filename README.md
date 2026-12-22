@@ -3,15 +3,16 @@
 A simple mod whose goal is to catch `io.netty.handler.codec.DecoderException: Failed to decode packet` exceptions and dump data to disk.
 
 ## Requirements
-* Minecraft 26.1 / 26.2
+* Minecraft 26.1 / 26.2 / 26.3
 * Fabric Loader
 * [Fabric API](https://modrinth.com/mod/fabric-api)
 
 ## Features
-* Currently supports Minecraft 26.1 and 26.2.
+* Currently supports Minecraft 26.1, 26.2 and 26.3.
 * Client side only.
 * Intercepts and dumps the `io.netty.handler.codec.DecoderException` packets into your game instance, at `debug/packets/<timestamp>.json`.
 * Reports in chat that the exception occurred and some details to find the source.
+* The entity coordinates in that chat message are clickable and run `/tp x y z` to take you there (needs permission to use `/tp`).
 * Attempts to dissect the packet's details / data. This is best-effort and may not work for all invalid packets received. Raw NBT bytes of the packet are always available, base64 encoded.
 * Ignores the packet after dumping it, allowing you to stay ingame to "fix the issue".
 
